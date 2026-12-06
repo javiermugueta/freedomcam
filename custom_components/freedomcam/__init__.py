@@ -205,7 +205,7 @@ async def _set_unreachable(hass: HomeAssistant, entry: ConfigEntry, data: Freedo
         for watcher in data.watchers.values():
             if watcher.status.error and watcher.status.error.startswith("storage unreachable"):
                 watcher.status.error = None
-                watcher.notify()
+            watcher.notify()        # always: a new snapshot may have cleared the error without telling the sensor
         return
     queued = (await hass.async_add_executor_job(data.queue.size))[0] if data.queue else 0
     data.unreachable = True
