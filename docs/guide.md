@@ -79,7 +79,8 @@ If the phone is ever lost, its keys cannot delete or change anything.
    it creates it.
 3. Asks **how many days to keep photos** (0 = forever). The bucket deletes old photos by itself, even if
    Home Assistant is off. If your keys cannot manage the bucket, turn off *Let freedomCam set the rule* and
-   create the rule in your provider's console.
+   create the rule in your provider's console: with the option off, freedomCam deletes nothing. The days can
+   be changed later in the options.
 
 ## 5. Add your cameras
 
@@ -101,6 +102,9 @@ Each camera gets a **Photos today** sensor, with the last photo, its labels and 
 
 *freedomCam → Configure*:
 
+- **Days to keep photos** and **Let freedomCam set the rule**: the same as in the setup. The bucket's current
+  expiration rules are shown on top, so they can match the days (otherwise the gallery shows days whose photos
+  are already gone, or the other way round). Turning the option off removes only freedomCam's rule.
 - **Someone-at-home entity**: for example `zone.home` (number of people at home), an `input_boolean`, a
   `person` or a group. Cameras marked *only when nobody is home* work while it is `off`, `not_home` or `0`.
 - **Minimum time between photos** and **maximum photos per hour**: limits for wind, rain or a busy street.
@@ -177,6 +181,7 @@ The limits *photos per hour* and *days to keep photos* keep the size under contr
 | These keys cannot manage the bucket rules | Turn off the option and create the retention rule in the console |
 | The app keys can WRITE to the bucket | Create read-only keys for the app |
 | *Photos today* stays at 0 | Look at the `error` attribute of the sensor; for *Only when nobody is home*, check the presence entity |
+| Repairs: “freedomCam cannot reach the storage” | Nothing to do: photos are kept in Home Assistant (up to 200 MB or 24 h) and uploaded when it is back. In Spain, on football days, it is usually the LaLiga block on Cloudflare |
 | App: “The storage does not let me in (403)” | The app keys or the region are wrong, or the keys were deleted |
 
 Questions or problems: [open an issue](https://github.com/javiermugueta/freedomcam/issues).

@@ -75,9 +75,15 @@ async def test_lifecycle_keeps_other_rules(session, endpoint):
     await c.set_retention(10)                                      # replaced, not duplicated
     xml = (await c.request("GET", query={"lifecycle": ""})).decode()
     assert xml.count("freedomcam-retention") == 1 and "<Days>10</Days>" in xml
+    rules = {r["id"]: r for r in await c.lifecycle_rules()}
+    assert rules["mine"] == {"id": "mine", "prefix": "logs/", "days": 7, "enabled": True}
+    assert rules["freedomcam-retention"]["days"] == 10
     await c.set_retention(0)
     xml = (await c.request("GET", query={"lifecycle": ""})).decode()
     assert "freedomcam-retention" not in xml and "mine" in xml
+    empty = client(session, endpoint, "sin-reglas")
+    await empty.create_bucket()
+    assert await empty.lifecycle_rules() == []
 
 
 async def test_store_end_to_end(session, endpoint):

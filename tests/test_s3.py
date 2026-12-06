@@ -53,3 +53,21 @@ def test_error_parsing():
     assert err.is_access_denied
     assert _error_from(404, b"").code == "NoSuchKey"
     assert _error_from(404, b"<Error><Code>NoSuchBucket</Code></Error>").code == "NoSuchBucket"
+
+
+def test_lifecycle_rules_are_parsed():
+    from custom_components.freedomcam.s3 import parse_lifecycle
+    body = (b'<LifecycleConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+            b"<Rule><ID>borrado</ID><Filter><Prefix></Prefix></Filter><Status>Enabled</Status>"
+            b"<Expiration><Days>15</Days></Expiration></Rule>"
+            b"<Rule><ID>multipart</ID><Filter><Prefix>tmp/</Prefix></Filter><Status>Disabled</Status>"
+            b"<AbortIncompleteMultipartUpload><DaysAfterInitiation>7</DaysAfterInitiation>"
+            b"</AbortIncompleteMultipartUpload></Rule></LifecycleConfiguration>")
+    assert parse_lifecycle(body) == [{"id": "borrado", "prefix": "", "days": 15, "enabled": True},
+                                     {"id": "multipart", "prefix": "tmp/", "days": None, "enabled": False}]
+
+
+def test_connect_timeout_is_short():
+    client = S3Client(None, "https://acc.r2.cloudflarestorage.com", "b", "a", "s")
+    assert client._timeout.sock_connect == 10 and client._timeout.total == 30
+    assert client.host == "acc.r2.cloudflarestorage.com"

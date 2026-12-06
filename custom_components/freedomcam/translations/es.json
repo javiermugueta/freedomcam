@@ -79,7 +79,7 @@
           "manage_lifecycle": "Que freedomCam cree la regla en el bucket"
         },
         "data_description": {
-          "manage_lifecycle": "Apágalo si tus claves no pueden gestionar el bucket: entonces crea la regla tú en la consola de tu proveedor."
+          "manage_lifecycle": "Apágalo si tus claves no pueden gestionar el bucket: entonces freedomCam no borra nada y tienes que crear la regla tú en la consola de tu proveedor."
         }
       },
       "reauth_confirm": {
@@ -111,6 +111,8 @@
       "init": {
         "title": "Opciones de freedomCam",
         "data": {
+          "retention_days": "Guardar las fotos (días, 0 = siempre)",
+          "manage_lifecycle": "Que freedomCam cree la regla en el bucket",
           "presence_entity": "Entidad de «hay alguien en casa»",
           "pause_seconds": "Tiempo mínimo entre fotos de una cámara",
           "max_per_hour": "Máximo de fotos por cámara y hora",
@@ -127,8 +129,10 @@
           "presence_entity": "Las cámaras marcadas *solo sin nadie en casa* funcionan mientras esta entidad está en `off`, `not_home` o `0` (p. ej. `zone.home`).",
           "ai_provider": "Añade al nombre de la foto lo que aparece en ella (persona, coche, perro…). Cloudflare Workers AI tiene una cuota diaria gratuita.",
           "ai_token": "Token con el permiso *Workers AI*.",
-          "app_access_key_id": "Para conectar la app de iOS freedomCam con un código QR: crea claves de **solo lectura** para este bucket y escríbelas aquí. El QR aparece como una entidad de imagen de la integración."
-        }
+          "app_access_key_id": "Para conectar la app de iOS freedomCam con un código QR: crea claves de **solo lectura** para este bucket y escríbelas aquí. El QR aparece como una entidad de imagen de la integración.",
+          "manage_lifecycle": "Si está apagado, freedomCam no borra nada: los días solo limitan lo que muestra la galería. Crea entonces una regla de caducidad con los mismos días en la consola de tu proveedor (arriba ves las que ya tiene)."
+        },
+        "description": "Reglas de caducidad del bucket ahora: {bucket_rules}."
       }
     },
     "error": {
@@ -137,7 +141,9 @@
       "app_keys_incomplete": "Escribe las dos claves de la app, o ninguna.",
       "app_keys_invalid": "Las claves de la app no pueden leer el bucket.",
       "app_keys_can_write": "Las claves de la app pueden ESCRIBIR en el bucket. Para el móvil usa claves de solo lectura.",
-      "cannot_connect": "No se puede conectar con el almacenamiento."
+      "cannot_connect": "No se puede conectar con el almacenamiento.",
+      "lifecycle_denied": "Estas claves no pueden gestionar las reglas del bucket. Apaga la opción y configura la caducidad en la consola de tu proveedor.",
+      "lifecycle_failed": "Este proveedor no ha aceptado la regla de caducidad. Apaga la opción y configúrala en su consola."
     }
   },
   "config_subentries": {
@@ -243,6 +249,12 @@
       "app_qr": {
         "name": "QR para conectar la app"
       }
+    }
+  },
+  "issues": {
+    "storage_unreachable": {
+      "title": "freedomCam no puede conectar con el almacenamiento",
+      "description": "El bucket **{bucket}** en `{host}` no responde. Las fotos se guardan en este equipo (ahora {queued}) y se suben solas cuando vuelva; no hay que hacer nada.\n\nSi estás en España y hay fútbol, seguramente es el bloqueo de LaLiga a direcciones de Cloudflare (suele acabar después de los partidos). Si no, revisa la conexión a internet."
     }
   }
 }

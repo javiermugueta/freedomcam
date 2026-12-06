@@ -77,7 +77,8 @@ Así, si pierdes el móvil, sus claves no pueden borrar ni cambiar nada.
    leyendo y borrando un fichero de prueba. Si el bucket no existe y las claves lo permiten, lo crea.
 3. Pregunta **cuántos días guardar las fotos** (0 = siempre). El propio bucket borra las antiguas, aunque Home
    Assistant esté apagado. Si tus claves no pueden gestionar el bucket, apaga *Que freedomCam cree la regla* y crea
-   la regla en la consola de tu proveedor.
+   la regla en la consola de tu proveedor: con la opción apagada freedomCam no borra nada. Los días se pueden
+   cambiar después en las opciones.
 
 ## 5. Añadir las cámaras
 
@@ -99,6 +100,9 @@ Cada cámara tiene un sensor **Fotos de hoy**, con la última foto, sus etiqueta
 
 *freedomCam → Configurar*:
 
+- **Días que se guardan las fotos** y **Que freedomCam cree la regla**: los mismos del alta. Arriba se ven las
+  reglas de caducidad que tiene ahora el bucket, para que coincidan con los días (si no, la galería enseña días
+  cuyas fotos ya se han borrado, o al revés). Al apagar la opción, freedomCam quita solo su regla.
 - **Entidad de «hay alguien en casa»**: por ejemplo `zone.home` (número de personas en casa), un `input_boolean`,
   una `person` o un grupo. Las cámaras marcadas *solo cuando no hay nadie en casa* funcionan mientras esté en
   `off`, `not_home` o `0`.
@@ -177,6 +181,7 @@ Los límites de *fotos por hora* y *días que se guardan las fotos* mantienen el
 | Estas claves no pueden gestionar las reglas del bucket | Apaga la opción y crea la regla de caducidad en la consola |
 | Las claves de la app pueden ESCRIBIR en el bucket | Crea claves de solo lectura para la app |
 | *Fotos de hoy* se queda en 0 | Mira el atributo `error` del sensor; con *Solo cuando no hay nadie en casa*, revisa la entidad de presencia |
+| Reparaciones: «freedomCam no puede conectar con el almacenamiento» | No hay que hacer nada: las fotos se guardan en Home Assistant (hasta 200 MB o 24 h) y se suben solas cuando vuelve. En España, en días de fútbol, suele ser el bloqueo de LaLiga a Cloudflare |
 | App: «El almacenamiento no me deja entrar (403)» | Las claves de la app o la región están mal, o se borraron las claves |
 
 Dudas o problemas: [abre una incidencia](https://github.com/javiermugueta/freedomcam/issues).

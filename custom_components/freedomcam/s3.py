@@ -31,6 +31,11 @@ class S3Error(Exception):
                              "Unauthorized") or self.status == 401
 
     @property
+    def is_connection_error(self) -> bool:
+        """The service could not be reached (network down, DNS, blocked IPs…): worth retrying later."""
+        return self.status == 0
+
+    @property
     def is_access_denied(self) -> bool:
         return self.code == "AccessDenied" or (self.status == 403 and not self.is_auth_error)
 
@@ -86,7 +91,7 @@ class S3Client:
 
     def __init__(self, session: aiohttp.ClientSession, endpoint: str, bucket: str, access_key: str,
                  secret_key: str, region: str = "auto", virtual_host: bool = False,
-                 timeout: float = 30) -> None:
+                 timeout: float = 30, connect_timeout: float = 10) -> None:
         url = urlparse(endpoint if "://" in endpoint else "https://" + endpoint)
         self._session = session
         self._scheme, self._host = url.scheme, url.netloc
@@ -94,7 +99,13 @@ class S3Client:
         self._access_key, self._secret_key = access_key, secret_key
         self.region = region or "auto"
         self._virtual_host = virtual_host
-        self._timeout = aiohttp.ClientTimeout(total=timeout)
+        # A short connect timeout: an unreachable host (e.g. Cloudflare IPs blocked in Spain during
+        # football matches) must fail fast instead of holding Home Assistant's startup
+        self._timeout = aiohttp.ClientTimeout(total=timeout, sock_connect=connect_timeout)
+
+    @property
+    def host(self) -> str:
+        return self._host
 
     def _target(self, key: str) -> tuple[str, str]:
         """(host, encoded path) for an object key ("" = the bucket itself)."""
@@ -157,6 +168,15 @@ class S3Client:
                     f"</LocationConstraint></CreateBucketConfiguration>").encode()
         await self.request("PUT", body=body)
 
+    async def lifecycle_rules(self) -> list[dict]:
+        """The bucket's lifecycle rules: [{"id", "prefix", "days", "enabled"}] ([] if there are none)."""
+        try:
+            return parse_lifecycle(await self.request("GET", query={"lifecycle": ""}))
+        except S3Error as err:
+            if err.code == "NoSuchLifecycleConfiguration" or err.status == 404:
+                return []
+            raise
+
     async def set_retention(self, days: int) -> None:
         """Create/replace (days > 0) or remove (days == 0) freedomCam's expiration rule, keeping other rules."""
         try:
@@ -184,3 +204,24 @@ class S3Client:
         md5 = base64.b64encode(hashlib.md5(body).digest()).decode()   # noqa: S324 - required by S3
         await self.request("PUT", query={"lifecycle": ""}, body=body,
                            headers={"content-type": "application/xml", "content-md5": md5})
+
+
+def parse_lifecycle(body: bytes) -> list[dict]:
+    """Rules of a GetBucketLifecycleConfiguration answer. `days` is None for rules that do not expire objects."""
+    def text(node, name):
+        return node.findtext(f"{{{S3_NS}}}{name}") or node.findtext(name)
+
+    out = []
+    for rule in (r for r in ET.fromstring(body) if r.tag.endswith("Rule")):
+        prefix = ""
+        for node in rule.iter():
+            if node.tag.endswith("Prefix") and node.text:
+                prefix = node.text
+        days = None
+        for node in rule.iter():
+            if node.tag.endswith("Expiration"):
+                value = text(node, "Days")
+                days = int(value) if value and value.isdigit() else None
+        out.append({"id": text(rule, "ID") or "", "prefix": prefix, "days": days,
+                    "enabled": (text(rule, "Status") or "Enabled") == "Enabled"})
+    return out

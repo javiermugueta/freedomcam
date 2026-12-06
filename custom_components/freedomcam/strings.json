@@ -79,7 +79,7 @@
           "manage_lifecycle": "Let freedomCam set the rule in the bucket"
         },
         "data_description": {
-          "manage_lifecycle": "Turn it off if your keys cannot manage the bucket: then set the rule yourself in your provider's console."
+          "manage_lifecycle": "Turn it off if your keys cannot manage the bucket: then freedomCam deletes nothing and you must set the rule yourself in your provider's console."
         }
       },
       "reauth_confirm": {
@@ -111,6 +111,8 @@
       "init": {
         "title": "freedomCam options",
         "data": {
+          "retention_days": "Keep photos for (days, 0 = forever)",
+          "manage_lifecycle": "Let freedomCam set the rule in the bucket",
           "presence_entity": "Someone-at-home entity",
           "pause_seconds": "Minimum time between photos of a camera",
           "max_per_hour": "Maximum photos per camera and hour",
@@ -127,8 +129,10 @@
           "presence_entity": "Cameras marked *only when nobody is home* work while this entity is `off`, `not_home` or `0` (e.g. `zone.home`).",
           "ai_provider": "Adds what is in the photo to its name (person, car, dog…). Cloudflare Workers AI has a daily free allowance.",
           "ai_token": "Token with the *Workers AI* permission.",
-          "app_access_key_id": "To connect the freedomCam iOS app with a QR code: create **read-only** keys for this bucket and enter them here. The QR code appears as an image entity of the integration."
-        }
+          "app_access_key_id": "To connect the freedomCam iOS app with a QR code: create **read-only** keys for this bucket and enter them here. The QR code appears as an image entity of the integration.",
+          "manage_lifecycle": "If it is off, freedomCam deletes nothing: the days only limit what the gallery shows. Then create an expiration rule with the same days in your provider's console (the rules it already has are listed above)."
+        },
+        "description": "Expiration rules in the bucket now: {bucket_rules}."
       }
     },
     "error": {
@@ -137,7 +141,9 @@
       "app_keys_incomplete": "Enter both app keys, or none.",
       "app_keys_invalid": "The app keys cannot read the bucket.",
       "app_keys_can_write": "The app keys can WRITE to the bucket. For the phone use read-only keys.",
-      "cannot_connect": "Cannot reach the storage."
+      "cannot_connect": "Cannot reach the storage.",
+      "lifecycle_denied": "These keys cannot manage the bucket rules. Turn off the option and set the retention in your provider's console.",
+      "lifecycle_failed": "This provider did not accept the retention rule. Turn off the option and set it in its console."
     }
   },
   "config_subentries": {
@@ -243,6 +249,12 @@
       "app_qr": {
         "name": "App connection QR"
       }
+    }
+  },
+  "issues": {
+    "storage_unreachable": {
+      "title": "freedomCam cannot reach the storage",
+      "description": "The bucket **{bucket}** at `{host}` does not answer. Photos are kept on this machine (now {queued}) and uploaded automatically when it is back; nothing to do.\n\nIf you are in Spain and there is football on, it is probably the LaLiga block on Cloudflare IP addresses (it usually ends after the matches). Otherwise check the internet connection."
     }
   }
 }

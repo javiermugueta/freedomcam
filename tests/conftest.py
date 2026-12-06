@@ -20,7 +20,9 @@ class FakeS3:
         self.fail_get: S3Error | None = None
         self.fail_put: S3Error | None = None
         self.retention: int | None = None
+        self.rules: list[dict] = []
         self.bucket = "test"
+        self.host = "s3.test"
 
     async def put_object(self, key, body, content_type="application/octet-stream", cache_control=None):
         if self.fail_put:
@@ -37,6 +39,11 @@ class FakeS3:
 
     async def set_retention(self, days):
         self.retention = days
+
+    async def lifecycle_rules(self):
+        if self.fail_get:
+            raise self.fail_get
+        return self.rules
 
 
 @pytest.fixture

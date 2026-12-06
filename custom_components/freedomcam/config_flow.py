@@ -35,7 +35,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.util import slugify
 
-from . import ai
+from . import ai, retention
 from .const import (
     AI_CLOUDFLARE,
     AI_NONE,
@@ -229,6 +229,7 @@ class FreedomCamConfigFlow(ConfigFlow, domain=DOMAIN):
 class FreedomCamOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        days_now, manage_now = retention(self.config_entry)
         if user_input is not None:
             if user_input[CONF_AI_PROVIDER] == AI_CLOUDFLARE:
                 account = user_input.get(CONF_AI_ACCOUNT_ID, "").strip()
@@ -243,10 +244,14 @@ class FreedomCamOptionsFlow(OptionsFlow):
                         errors["base"] = "ai_failed"
             if not errors:
                 errors = await self._check_app_keys(user_input)
+            if not errors:                          # the bucket rule last: only once everything else is valid
+                errors = await self._apply_retention(user_input, manage_now)
             if not errors:
                 return self.async_create_entry(data=user_input)
-        o = self.config_entry.options
+        o = {CONF_RETENTION_DAYS: days_now, CONF_MANAGE_LIFECYCLE: manage_now} | dict(self.config_entry.options)
         schema = vol.Schema({
+            vol.Required(CONF_RETENTION_DAYS, default=DEFAULT_RETENTION): _number(0, 3650, unit="d"),
+            vol.Required(CONF_MANAGE_LIFECYCLE, default=False): BooleanSelector(),   # never touch the bucket unasked
             vol.Optional(CONF_PRESENCE_ENTITY): EntitySelector(EntitySelectorConfig(
                 domain=["input_boolean", "binary_sensor", "person", "zone", "group", "device_tracker"])),
             vol.Required(CONF_PAUSE, default=DEFAULT_PAUSE): _number(1, 3600, unit="s"),
@@ -261,7 +266,35 @@ class FreedomCamOptionsFlow(OptionsFlow):
             vol.Optional(CONF_APP_SECRET_KEY): SECRET,
         })
         return self.async_show_form(step_id="init", errors=errors,
-                                    data_schema=self.add_suggested_values_to_schema(schema, user_input or o))
+                                    data_schema=self.add_suggested_values_to_schema(schema, user_input or o),
+                                    description_placeholders={"bucket_rules": await self._bucket_rules()})
+
+    async def _apply_retention(self, user_input: dict[str, Any], managed_before: bool) -> dict[str, str]:
+        """Create/replace freedomCam's rule when it manages it; remove only its own rule when it stops."""
+        days, manage = int(user_input[CONF_RETENTION_DAYS]), bool(user_input[CONF_MANAGE_LIFECYCLE])
+        user_input[CONF_RETENTION_DAYS] = days
+        if not (manage or managed_before):
+            return {}
+        try:
+            client = client_from_config(async_get_clientsession(self.hass), self.config_entry.data)
+            await client.set_retention(days if manage else 0)
+        except S3Error as err:
+            if err.is_connection_error:
+                return {"base": "cannot_connect"}
+            return {"base": "lifecycle_denied" if err.status in (401, 403) else "lifecycle_failed"}
+        return {}
+
+    async def _bucket_rules(self) -> str:
+        """The bucket's expiration rules, so a hand-made rule that disagrees with the days is visible."""
+        try:
+            client = client_from_config(async_get_clientsession(self.hass), self.config_entry.data)
+            rules = [r for r in await client.lifecycle_rules() if r["days"] is not None and r["enabled"]]
+        except Exception:  # noqa: BLE001 - only informative: never block the options form
+            return "?"
+        if not rules:
+            return "—"
+        return ", ".join(f"«{r['id'] or '-'}»{' (' + r['prefix'] + ')' if r['prefix'] else ''}: {r['days']} d"
+                         for r in rules)
 
 
     async def _check_app_keys(self, user_input: dict[str, Any]) -> dict[str, str]:

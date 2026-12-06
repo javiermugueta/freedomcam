@@ -62,6 +62,12 @@ MANIFEST_KEY = "freedomcam.json"
 THUMB_WIDTH = 320
 INDEX_FLUSH_SECONDS = 60
 
+# Photos taken while the storage cannot be reached wait on disk and are uploaded when it is back
+QUEUE_FOLDER = "freedomcam_queue"
+QUEUE_MAX_BYTES = 200 * 1024 * 1024
+QUEUE_MAX_HOURS = 24
+ISSUE_UNREACHABLE = "storage_unreachable"
+
 LABELS = ("person", "car", "motorcycle", "bicycle", "dog", "cat")
 INDOOR_LABELS = ("person", "dog", "cat")
 VEHICLE_LABELS = ("car", "motorcycle", "bicycle")

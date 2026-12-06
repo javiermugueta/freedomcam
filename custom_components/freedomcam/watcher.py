@@ -22,8 +22,9 @@ from .const import (
     KIND_INDOOR,
     MODE_SENSOR,
 )
+from .offline import OfflineQueue
 from .s3 import S3Error
-from .store import PhotoStore
+from .store import PhotoStore, photo_key
 
 _LOGGER = logging.getLogger(__name__)
 FAILURES_BEFORE_WARNING = 3
@@ -68,8 +69,9 @@ class CameraStatus:
 
 class CameraWatcher:
     def __init__(self, hass: HomeAssistant, cam: CameraConfig, settings: Settings, store: PhotoStore,
-                 session: aiohttp.ClientSession) -> None:
+                 session: aiohttp.ClientSession, queue: OfflineQueue | None = None) -> None:
         self.hass, self.cam, self.settings, self.store, self.session = hass, cam, settings, store, session
+        self.queue = queue
         self.status = CameraStatus()
         self.detector = motion.Detector(settings.detection) if cam.mode != MODE_SENSOR else None
         self._listeners: list[Callable[[], None]] = []
@@ -187,15 +189,23 @@ class CameraWatcher:
         try:
             key = await self.store.save(self.cam.camera_id, now, jpeg, labels, thumb)
         except S3Error as err:
-            self.status.error = f"upload: {err}"[:200]
-            _LOGGER.warning("%s: photo not uploaded (%s)", self.cam.name, err)
-            self.notify()
-            return
+            if not (err.is_connection_error and self.queue):
+                self.status.error = f"upload: {err}"[:200]
+                _LOGGER.warning("%s: photo not uploaded (%s)", self.cam.name, err)
+                self.notify()
+                return
+            # Storage unreachable: keep the photo on disk, it is uploaded when the storage is back
+            await self.hass.async_add_executor_job(self.queue.add, self.cam.camera_id, now, jpeg, labels, thumb)
+            key = photo_key(self.cam.camera_id, now, labels)
+            self.status.error = "storage unreachable: photo queued"
+            _LOGGER.debug("%s: storage unreachable, photo queued (%s)", self.cam.name, err)
         today = now.date().isoformat()
         if self.status.day != today:
             self.status.day, self.status.photos_today = today, 0
         self.status.photos_today += 1
         self.status.last_photo, self.status.last_key, self.status.last_labels = now, key, labels
+        if self.status.error and self.status.error.startswith("upload"):
+            self.status.error = None
         self._in_hour += 1
         self.notify()
 

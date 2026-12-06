@@ -165,3 +165,50 @@ async def test_cloudflare_labels_in_name(hass: HomeAssistant, fake_s3):
         await w._poll()
     assert _photos(fake_s3, "garden")[0].endswith("_person.jpg")
     assert hass.states.get("sensor.garden_photos_today").attributes["last_labels"] == ["person"]
+
+
+# ------------------------------------------------------------------ storage unreachable (0.1.2)
+
+async def test_unreachable_storage_queues_photos_and_catches_up(hass: HomeAssistant, fake_s3):
+    from homeassistant.helpers import issue_registry as ir
+    fake_s3.fail_put = S3Error(0, "ConnectionError", "Connection timeout")   # e.g. Cloudflare IPs blocked
+    cams = Cameras()
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, options=OPTIONS, title="fotos", subentries_data=[
+        {"data": GARDEN, "subentry_type": "camera", "title": "Garden", "unique_id": None}])
+    entry.add_to_hass(hass)
+    hass.states.async_set("input_boolean.home", "on")
+    with patch("custom_components.freedomcam.client_from_config", return_value=fake_s3), \
+         patch("custom_components.freedomcam.watcher.async_get_image", cams.get):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED                       # runs anyway
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, f"storage_unreachable_{entry.entry_id}")
+        assert issue and issue.translation_placeholders["host"] == "s3.test"
+        w = _watcher(entry, "garden")
+        await w._poll()
+        cams.frames["camera.garden"] = frame(box=(100, 100, 250, 300))
+        await w._poll()
+        assert fake_s3.objects == {} and entry.runtime_data.queue.has_photos
+        assert hass.states.get("sensor.garden_photos_today").state == "1"
+        assert "queued" in hass.states.get("sensor.garden_photos_today").attributes["error"]
+        fake_s3.fail_put = None                                              # the block is over
+        await hass.async_add_executor_job(lambda: None)
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert "freedomcam.json" in fake_s3.objects and len(_photos(fake_s3, "garden")) == 1
+    assert entry.runtime_data.queue.pending() == []
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"storage_unreachable_{entry.entry_id}") is None
+    assert hass.states.get("sensor.garden_photos_today").attributes.get("error") is None
+
+
+async def test_removing_the_entry_removes_the_queue(hass: HomeAssistant, fake_s3):
+    from custom_components.freedomcam import queue_folder
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, options=OPTIONS)
+    entry.add_to_hass(hass)
+    folder = queue_folder(hass, entry)
+    await hass.async_add_executor_job(lambda: folder.mkdir(parents=True) or (folder / "x.json").write_text("{}"))
+    with patch("custom_components.freedomcam.client_from_config", return_value=fake_s3):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.config_entries.async_remove(entry.entry_id)
+    assert not await hass.async_add_executor_job(folder.exists)
